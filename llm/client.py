@@ -63,11 +63,22 @@ class LLMClient:
             {"role": "user", "content": user},
         ]
         messages += cast(list[ChatCompletionMessageParam], suite or [])
-        options = {"response_format": {"type": "json_object"}} if json_mode else {}
         debut = time.perf_counter()
-        r = self._client.chat.completions.create(
-            model=self.config.model, messages=messages,
-            temperature=self.config.temperature, max_tokens=self.config.max_tokens, **options)  # type: ignore[call-overload]
+        if json_mode:
+            r = self._client.chat.completions.create(
+                model=self.config.model,
+                messages=messages,
+                temperature=self.config.temperature,
+                max_tokens=self.config.max_tokens,
+                response_format={"type": "json_object"},
+            )
+        else:
+            r = self._client.chat.completions.create(
+                model=self.config.model,
+                messages=messages,
+                temperature=self.config.temperature,
+                max_tokens=self.config.max_tokens,
+            )
         latence = time.perf_counter() - debut
         tokens = {}
         if r.usage is not None:
