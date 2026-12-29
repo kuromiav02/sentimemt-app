@@ -11,12 +11,25 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.model import SentimentClassifier, load_model
-from api.rag_router import router as rag_router
 from api.schemas import HealthResponse, PredictRequest, PredictResponse
-from rag.generate import RagPipeline
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("sentiment_api")
+
+
+def _charger_rag():
+    try:
+        from api.rag_router import router
+        from rag.generate import RagPipeline
+    except ModuleNotFoundError as error:
+        if error.name not in {"openai", "chromadb", "dotenv", "sentence_transformers"}:
+            raise
+        logger.warning("RAG désactivé : dépendance optionnelle manquante (%s)", error.name)
+        return None, None
+    return router, RagPipeline
+
+
+rag_router, RagPipeline = _charger_rag()
 
 
 @asynccontextmanager
@@ -25,7 +38,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("Démarrage de l'API...")
     app.state.classifier = load_model()
     logger.info("Modèle chargé avec succès : %s", app.state.classifier.model_name)
-    app.state.rag = RagPipeline()
+    if RagPipeline is not None:
+        try:
+            app.state.rag = RagPipeline()
+        except ModuleNotFoundError as error:
+            if error.name not in {"chromadb", "sentence_transformers"}:
+                raise
+            logger.warning("RAG désactivé : dépendance optionnelle manquante (%s)", error.name)
     yield
     logger.info("Arrêt de l'API")
 
@@ -45,7 +64,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(rag_router)
+if rag_router is not None:
+    app.include_router(rag_router)
 
 
 def _classifier() -> SentimentClassifier:

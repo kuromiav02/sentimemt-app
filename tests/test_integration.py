@@ -6,6 +6,76 @@ et son comportement quand le modèle manque ou tombe en panne.
 import pytest
 
 
+def test_classifier_without_pipeline_uses_loaded_model(monkeypatch):
+    import api.model as api_model
+
+    class ModeleValide:
+        classes_ = ["negative", "positive"]
+
+    modele = ModeleValide()
+    monkeypatch.setattr(api_model, "_modele", None)
+
+    def charger():
+        monkeypatch.setattr(api_model, "_modele", modele)
+        return api_model.SentimentClassifier(modele)
+
+    monkeypatch.setattr(api_model, "load_model", charger)
+    assert isinstance(api_model.SentimentClassifier(), api_model.SentimentClassifier)
+
+
+def test_load_model_avec_chemin_externe(monkeypatch, tmp_path):
+    import api.model as api_model
+
+    class ModeleValide:
+        classes_ = ["negative", "positive"]
+
+    modele = ModeleValide()
+    monkeypatch.setattr(api_model.joblib, "load", lambda chemin: modele)
+    classifier = api_model.load_model(tmp_path / "modele.joblib")
+    assert isinstance(classifier, api_model.SentimentClassifier)
+
+
+def test_predict_refuse_si_modele_global_absent(monkeypatch):
+    import api.model as api_model
+
+    class ModeleValide:
+        classes_ = ["negative", "positive"]
+
+    classifier = api_model.SentimentClassifier(ModeleValide())
+    monkeypatch.setattr(api_model, "_modele", None)
+    with pytest.raises(RuntimeError, match="Modèle non chargé"):
+        classifier.predict("avis")
+
+
+def test_import_rag_optionnel_absent_est_signale(monkeypatch):
+    import builtins
+
+    from api import main as api_main
+
+    importer_original = builtins.__import__
+
+    def sans_route_rag(nom, *args, **kwargs):
+        if nom == "api.rag_router":
+            raise ModuleNotFoundError("openai absent", name="openai")
+        return importer_original(nom, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", sans_route_rag)
+    assert api_main._charger_rag() == (None, None)
+
+
+def test_demarrage_sans_dependance_embedding(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from api import main as api_main
+
+    def rag_sans_embedding():
+        raise ModuleNotFoundError("chromadb absent", name="chromadb")
+
+    monkeypatch.setattr(api_main, "RagPipeline", rag_sans_embedding)
+    with TestClient(api_main.app) as client:
+        assert client.get("/health").status_code == 200
+
+
 def test_demarrage_reel_charge_le_modele():
     """D.1 (donné en exemple) : un client ouvert par « with » exécute le lifespan."""
     from fastapi.testclient import TestClient

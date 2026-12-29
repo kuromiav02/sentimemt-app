@@ -8,6 +8,12 @@ import socket
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # le modèle d'embedding est lu sur le disque
 
 import pytest  # noqa: E402
+
+pytest.importorskip("openai")
+pytest.importorskip("dotenv")
+pytest.importorskip("sentence_transformers")
+pytest.importorskip("chromadb")
+
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
